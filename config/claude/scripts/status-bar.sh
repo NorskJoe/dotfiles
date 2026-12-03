@@ -35,9 +35,27 @@ json_num() {
     local re='"'"$2"'"[[:space:]]*:[[:space:]]*(-?[0-9]+([.][0-9]+)?)'
     [[ $1 =~ $re ]] && printf '%s' "${BASH_REMATCH[1]}"
 }
-# scope <json> <key> -> json from "key" onwards (so repeated keys resolve to the right block)
-scope() {
-    [[ $1 == *"\"$2\""* ]] && printf '%s' "${1#*\"$2\"}"
+# object <json> <key> -> the balanced {...} value of "key" (empty if absent or not an object, e.g. null)
+object() {
+    [[ $1 == *"\"$2\""* ]] || return
+    local rest=${1#*\"$2\"} c depth=0 instr=0 esc=0 out="" i
+    [[ $rest =~ ^[[:space:]]*:[[:space:]]*(\{.*)$ ]] || return
+    rest=${BASH_REMATCH[1]}
+    for ((i = 0; i < ${#rest}; i++)); do
+        c=${rest:i:1}
+        out+=$c
+        if (( instr )); then
+            if (( esc )); then esc=0
+            elif [[ $c == "$BS" ]]; then esc=1
+            elif [[ $c == '"' ]]; then instr=0
+            fi
+        elif [[ $c == '"' ]]; then instr=1
+        elif [[ $c == "{" ]]; then ((depth++))
+        elif [[ $c == "}" ]]; then
+            ((depth--))
+            (( depth == 0 )) && { printf '%s' "$out"; return; }
+        fi
+    done
 }
 # round_int <number> -> nearest integer
 round_int() {
@@ -54,7 +72,10 @@ model=$(json_str "$flat" display_name)
 segments+=("${C_ACC}${model:-?}${C_RST}")
 
 # --- context usage ---
-ctx=$(json_num "$(scope "$flat" context_window)" used_percentage)
+ctx_obj=$(object "$flat" context_window)
+ctx=$(json_num "$ctx_obj" used_percentage)
+# context_window present but used_percentage null (e.g. right after /clear) -> 0%
+[[ -z $ctx && -n $ctx_obj ]] && ctx=0
 if [[ -n $ctx ]]; then
     pct=$(round_int "$ctx")
     (( pct > 100 )) && pct=100
@@ -69,8 +90,7 @@ fi
 # rate_seg <key> <label> <date_fmt> -> appends "label N% (resets <time>)" for a rate_limits window
 rate_seg() {
     local win used resets t seg
-    win=$(scope "$flat" "$1")
-    win=${win%%\}*}   # windows have no nested objects: stop at the first }
+    win=$(object "$flat" "$1")
     [[ -z $win ]] && return
     used=$(json_num "$win" used_percentage)
     [[ -z $used ]] && return

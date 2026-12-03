@@ -287,7 +287,8 @@ Bash. It is idempotent (re-run any time; replaced files are moved to
    [WezTerm on Windows](#wezterm-on-windows)).
 4. Links the pwsh `$PROFILE` to `config/powershell/`.
 5. Links `~/.claude/CLAUDE.md` to `config/agents/AGENTS.md` and merges the
-   `statusLine` key into `~/.claude/settings.json` (other keys untouched).
+   `statusLine` key (and others, including disabling the diff panel mod) into
+   `~/.claude/settings.json` (other keys untouched).
    See `config/claude/README.md`.
 
 ### WezTerm on Windows
@@ -320,6 +321,15 @@ return {
 - Edit the file (WezTerm reloads it), or delete it and re-run the installer.
 - Without the file, the defaults are `WSL:NixOS` and your home directory.
 
+### Agent panes in WezTerm
+
+Split panes (`Leader+l` / `Leader+k`) can each run an AI session. Claude Code hooks
+report working / waiting / done per pane, shown as icons in tab titles plus a summary
+in the right status. `Leader+a` opens a Claude pane, `Leader+n` jumps to the next one
+waiting for input. This is applied by `install-windows.sh` (Windows) and
+`home/agents.nix` (WSL, Ubuntu); no extra manual setup. Details in
+`config/claude/README.md`.
+
 ### Repository layout
 
 ```
@@ -342,7 +352,7 @@ dotfiles/
 │   └── install-windows.sh     # Windows side (pure Windows or WSL host), run from Git Bash
 └── config/
     ├── agents/AGENTS.md       # global agent instructions (Claude CLAUDE.md, opencode)
-    ├── claude/                # status bar script + README
+    ├── claude/                # status bar + WezTerm agent-state scripts, README
     ├── nvim/                  # Neovim config
     ├── powershell/            # pwsh profile (Windows)
     └── wezterm/

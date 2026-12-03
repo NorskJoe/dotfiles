@@ -135,6 +135,144 @@ config.key_tables = {
 	},
 }
 
+-- --- Agent status ---------------------------------------------------------
+-- Claude Code hooks (config/claude/scripts/wezterm-state.sh) set the per-pane
+-- user var "agent_state" to "<working|waiting|done>:<epoch>". Rendered as an
+-- icon in the tab title and a summary in the right status.
+local SPINNER = { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }
+local STATE_COLOR = { working = "#f6c177", waiting = "#eb6f92", done = "#9ccfd8" }
+
+local function parse_state(vars)
+	local raw = vars and vars.agent_state
+	if not raw or raw == "" then
+		return nil
+	end
+	local state, since = raw:match("^(%a+):(%d+)$")
+	if not state or not STATE_COLOR[state] then
+		return nil
+	end
+	return state, tonumber(since)
+end
+
+local function state_icon(state)
+	if state == "working" then
+		return SPINNER[(wezterm.GLOBAL.spinner or 0) % #SPINNER + 1]
+	elseif state == "waiting" then
+		return "󰂞" -- bell
+	end
+	return "✓"
+end
+
+local function elapsed(since)
+	local s = os.time() - since
+	if s < 60 then
+		return s .. "s"
+	end
+	return math.floor(s / 60) .. "m"
+end
+
+local function project_name(pane)
+	local cwd = pane:get_current_working_dir()
+	local path = cwd and (cwd.file_path or tostring(cwd)) or ""
+	return path:match("([^/\\]+)[/\\]?$") or "?"
+end
+
+wezterm.on("format-tab-title", function(tab)
+	-- TabInformation exposes only the active pane (no pane list), so the tab icon
+	-- reflects that pane; the right status covers every pane.
+	local items = {}
+	local state = parse_state(tab.active_pane.user_vars)
+	if state then
+		table.insert(items, { color = STATE_COLOR[state], text = state_icon(state) })
+	end
+	local title = tab.tab_title ~= "" and tab.tab_title or tab.active_pane.title
+	local out = {}
+	for _, it in ipairs(items) do
+		table.insert(out, { Foreground = { Color = it.color } })
+		table.insert(out, { Text = " " .. it.text })
+	end
+	table.insert(out, { Foreground = { Color = tab.is_active and "#e0def4" or "#908caa" } })
+	table.insert(out, { Text = " " .. title .. " " })
+	return out
+end)
+
+-- Ticks the spinner, shows the tab bar while any agent is active (it is
+-- otherwise hidden for a single tab), and renders the all-panes summary.
+local function agent_panes(window)
+	local result = {}
+	for _, tab in ipairs(window:mux_window():tabs()) do
+		for _, pane in ipairs(tab:panes()) do
+			local state, since = parse_state(pane:get_user_vars())
+			if state then
+				table.insert(result, { pane = pane, tab = tab, state = state, since = since })
+			end
+		end
+	end
+	return result
+end
+
+config.status_update_interval = 250
+
+wezterm.on("update-status", function(window)
+	wezterm.GLOBAL.spinner = (wezterm.GLOBAL.spinner or 0) + 1
+	local agents = agent_panes(window)
+
+	local want_bar = #agents > 0
+	local overrides = window:get_config_overrides() or {}
+	local show = overrides.hide_tab_bar_if_only_one_tab == false
+	if want_bar ~= show then
+		overrides.hide_tab_bar_if_only_one_tab = not want_bar
+		window:set_config_overrides(overrides)
+	end
+
+	local out = {}
+	for _, a in ipairs(agents) do
+		table.insert(out, { Foreground = { Color = STATE_COLOR[a.state] } })
+		local text = state_icon(a.state) .. " " .. project_name(a.pane)
+		if a.state == "working" then
+			text = text .. " " .. elapsed(a.since)
+		end
+		table.insert(out, { Text = text .. "  " })
+	end
+	window:set_right_status(wezterm.format(out))
+end)
+
+config.inactive_pane_hsb = { saturation = 0.8, brightness = 0.6 }
+
+-- Leader + a: new Claude pane to the right. Leader + n: jump to next pane waiting for input.
+table.insert(config.keys, {
+	key = "a",
+	mods = "LEADER",
+	action = wezterm.action.SplitPane({
+		direction = "Right",
+		command = { args = { "claude" }, domain = "CurrentPaneDomain" },
+	}),
+})
+table.insert(config.keys, {
+	key = "n",
+	mods = "LEADER",
+	action = wezterm.action_callback(function(window, pane)
+		local waiting = {}
+		for _, a in ipairs(agent_panes(window)) do
+			if a.state == "waiting" then
+				table.insert(waiting, a)
+			end
+		end
+		if #waiting == 0 then
+			return
+		end
+		local target = waiting[1]
+		for i, a in ipairs(waiting) do
+			if a.pane:pane_id() == pane:pane_id() then
+				target = waiting[i % #waiting + 1]
+				break
+			end
+		end
+		target.tab:activate()
+		target.pane:activate()
+	end),
+})
+
 -- Asks which host the first tab should use. The window starts on pwsh (the
 -- local domain); picking WSL opens a WSL tab and closes the pwsh one. With the
 -- tab bar hidden for a single tab, the swap is invisible. Esc keeps pwsh.

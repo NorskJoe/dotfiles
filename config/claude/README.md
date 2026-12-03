@@ -12,6 +12,9 @@
 `model` is `opusplan`: Opus in plan mode, Sonnet in every other mode (always the
 latest of each). Sessions start in plan mode (`permissions.defaultMode`), so one tab
 reaches auto mode on Sonnet.
+`enabledPlugins."cc-plugin-diff@builtin" = false` turns off the diff side panel
+(fullscreen rendering stays on). Re-enable it in `/plugin` if needed (the next install
+run turns it off again).
 Saving a default via `/model` overwrites `model`, so `env.ANTHROPIC_MODEL` is also set
 to `opusplan`. It outranks `model`, so `/model` only changes the current session and
 new sessions start on `opusplan` again.
@@ -57,6 +60,35 @@ exceed 100. Pro/Max accounts get `5h` and `7d` instead.
 Segments with no data are hidden. For example, `rate_limits` only appears for
 Claude.ai subscribers after the first API response, and the branch is hidden
 outside a git repo.
+
+## WezTerm agent state (multi-pane indicators)
+
+Run several Claude sessions in WezTerm panes and see which are working, waiting for you,
+or done. Hooks in `~/.claude/settings.json` run `scripts/wezterm-state.sh`, which sets
+the per-pane user var `agent_state` (OSC 1337 `SetUserVar`) to `<state>:<epoch>`.
+`config/wezterm/wezterm.lua` renders it.
+
+| Hook | State | Shown as |
+|---|---|---|
+| `UserPromptSubmit`, `PreToolUse` | `working` | animated spinner (gold) + elapsed time |
+| `Notification` | `waiting` | bell (rose) |
+| `Stop` | `done` | check (foam) |
+
+- Tab titles carry one icon per agent pane; the right status lists every agent pane in the
+  window (`⠋ api 2m  󰂞 web  ✓ docs`). The tab bar is shown automatically while any agent
+  is active, even with a single tab.
+- Keys (Leader is `Ctrl+b`): `Leader+a` opens a new `claude` pane to the right, `Leader+n`
+  jumps to the next pane that is waiting for input.
+- Hooks are applied by the same tools as the rest of this file (`install-windows.sh` /
+  `home/agents.nix`); re-running replaces only our entries and keeps other hooks.
+- Outside WezTerm (or with no reachable `/dev/tty`) the script is a silent no-op.
+- No progress bar: WezTerm 20240203 does not draw OSC 9;4 progress.
+- Restart WezTerm and Claude Code after applying so the config and hooks load.
+- Test without Claude, from the repo root in a WezTerm pane (the spinner should show in the
+  tab and right status; run again with `done` to reset):
+  - pwsh: `& "$env:ProgramFiles\Git\bin\bash.exe" config/claude/scripts/wezterm-state.sh working`
+    (plain `bash` in pwsh is the WSL launcher, which mangles `\` paths)
+  - Git Bash, WSL, Ubuntu: `bash config/claude/scripts/wezterm-state.sh working`
 
 ## Requirements
 

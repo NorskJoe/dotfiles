@@ -25,7 +25,9 @@ in
 
   # Claude Code writes to ~/.claude/settings.json itself, so it can't be a
   # read-only link. Merge just the statusLine, model, env.ANTHROPIC_MODEL and
-  # permissions.defaultMode keys and leave everything else alone. opusplan = Opus in
+  # permissions.defaultMode keys, enabledPlugins."cc-plugin-diff@builtin" = false (hides the
+  # diff side panel), plus our WezTerm state hooks (replaced in place, other
+  # hooks kept) and leave everything else alone. opusplan = Opus in
   # plan mode, Sonnet in every other mode; sessions start in plan mode. /model
   # overwrites .model, so env.ANTHROPIC_MODEL (which outranks it) pins opusplan.
   home.activation.claudeSettings = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
@@ -34,7 +36,10 @@ in
     [ -s "$settings" ] || echo '{}' > "$settings"
     tmp=$(mktemp)
     ${pkgs.jq}/bin/jq --arg cmd "bash ${repo}/config/claude/scripts/status-bar.sh" \
-      '.statusLine = {type: "command", command: $cmd} | .model = "opusplan" | .env.ANTHROPIC_MODEL = "opusplan" | .permissions.defaultMode = "plan"' "$settings" > "$tmp" \
+      --arg state "bash ${repo}/config/claude/scripts/wezterm-state.sh" \
+      'def hook(ev; st): .hooks[ev] = (((.hooks[ev] // []) | map(select(([.hooks[]?.command] | any(contains("wezterm-state.sh"))) | not))) + [{hooks: [{type: "command", command: ($state + " " + st)}]}]);
+       .statusLine = {type: "command", command: $cmd} | .model = "opusplan" | .env.ANTHROPIC_MODEL = "opusplan" | .permissions.defaultMode = "plan" | .enabledPlugins["cc-plugin-diff@builtin"] = false
+       | hook("UserPromptSubmit"; "working") | hook("PreToolUse"; "working") | hook("Notification"; "waiting") | hook("Stop"; "done")' "$settings" > "$tmp" \
       && mv "$tmp" "$settings"
   '';
 }

@@ -9,7 +9,7 @@
 #   4. pwsh $PROFILE             -> config/powershell/Microsoft.PowerShell_profile.ps1
 #   5. ~/.claude/CLAUDE.md       -> config/agents/AGENTS.md
 #   6. ~/.claude/keybindings.json -> config/claude/keybindings.json
-#   7. ~/.claude/settings.json   -> statusLine, model, env.ANTHROPIC_MODEL and permissions.defaultMode merged in (other keys untouched)
+#   7. ~/.claude/settings.json   -> statusLine, model, env.ANTHROPIC_MODEL and permissions.defaultMode, enabledPlugins (diff panel mod off) and the WezTerm agent-state hooks merged in (other keys untouched)
 #
 # Symlinks need Developer Mode (Settings > System > For developers) or an admin shell.
 
@@ -114,6 +114,7 @@ link "$REPO/config/claude/keybindings.json" "$CLAUDE_DIR/keybindings.json"
 if [[ -n $PWSH ]]; then
     SETTINGS=$(cygpath -m "$CLAUDE_DIR/settings.json") \
     STATUS_CMD="bash $(cygpath -m "$REPO")/config/claude/scripts/status-bar.sh" \
+    STATE_CMD="bash $(cygpath -m "$REPO")/config/claude/scripts/wezterm-state.sh" \
     "$PWSH" -NoProfile -Command '
         $Settings = $env:SETTINGS; $Command = $env:STATUS_CMD
         $s = if ((Test-Path $Settings) -and (Get-Item $Settings).Length -gt 0) {
@@ -129,10 +130,21 @@ if [[ -n $PWSH ]]; then
         # Start every session in plan mode (one tab reaches auto).
         if (-not $s.permissions) { $s | Add-Member -NotePropertyName permissions -Force -NotePropertyValue ([pscustomobject]@{}) }
         $s.permissions | Add-Member -NotePropertyName defaultMode -Force -NotePropertyValue "plan"
+        # Disable the built-in diff side panel mod (fullscreen stays on).
+        if (-not $s.enabledPlugins) { $s | Add-Member -NotePropertyName enabledPlugins -Force -NotePropertyValue ([pscustomobject]@{}) }
+        $s.enabledPlugins | Add-Member -NotePropertyName "cc-plugin-diff@builtin" -Force -NotePropertyValue $false
+        # WezTerm agent-state hooks: drop any previous entry for our script, keep other hooks, re-add.
+        if (-not $s.hooks) { $s | Add-Member -NotePropertyName hooks -Force -NotePropertyValue ([pscustomobject]@{}) }
+        $map = @{ UserPromptSubmit = "working"; PreToolUse = "working"; Notification = "waiting"; Stop = "done" }
+        foreach ($ev in $map.Keys) {
+            $kept = @($s.hooks.$ev | Where-Object { $_ -and -not ($_.hooks | Where-Object { $_.command -like "*wezterm-state.sh*" }) })
+            $new = [pscustomobject]@{ hooks = @([pscustomobject]@{ type = "command"; command = "$($env:STATE_CMD) $($map[$ev])" }) }
+            $s.hooks | Add-Member -NotePropertyName $ev -Force -NotePropertyValue (@($kept) + $new)
+        }
         New-Item -ItemType Directory -Force (Split-Path $Settings) | Out-Null
         $s | ConvertTo-Json -Depth 20 | Set-Content $Settings -Encoding utf8NoBOM
     '
-    echo "ok      $CLAUDE_DIR/settings.json (statusLine, model, ANTHROPIC_MODEL and defaultMode set)"
+    echo "ok      $CLAUDE_DIR/settings.json (statusLine, model, ANTHROPIC_MODEL, defaultMode and diff panel mod off set)"
 fi
 
 info "Done. Restart WezTerm and Claude Code."
