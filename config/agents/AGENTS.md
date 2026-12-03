@@ -15,4 +15,6 @@ If something clearly looks off, even if it is not directly related to what you a
 * Be concise.  No need for niceties or extra words
 * Follow existing patterns that are already present in the project
 * Add less comments.  Adding comments to services is acceptable, but to properties on objects/classes/interfaces unless it seems absolutely necessary
+* When adding unit tests, do not just rest the happy path.  Make sure that fail cases are properly tested as well.
+* When making plans, ask me clarifying questions, do not make assumptions about how things should be done.  Unless it is a clearly established pattern in the project we are working in
 
