@@ -5,7 +5,7 @@
 # It installs the Nix package manager (with flakes), then applies the
 # standalone home-manager configuration `#<user>@ubuntu-server` from this flake.
 # That profile installs Neovim plus its LSPs/formatters only: no desktop shell,
-# GUI apps, Docker, or .NET stack.
+# GUI apps, Docker, or .NET stack. Tailscale is offered as an optional apt install.
 #
 # Safe to re-run: every step is idempotent.
 #
@@ -57,6 +57,19 @@ fi
 # 5. Apply the Neovim-only home-manager configuration for this machine.
 info "Applying home-manager configuration: $FLAKE_REF"
 nix run home-manager/release-26.05 -- switch --flake "$FLAKE_REF" -b backup
+
+# 6. Optionally install Tailscale. home-manager cannot run the tailscaled daemon,
+#    so it comes from Tailscale's official apt repo. Skipped if already present.
+if ! command -v tailscale >/dev/null 2>&1; then
+  printf '\033[1;34m==>\033[0m Install Tailscale via its official apt repo? [y/N] '
+  read -r reply
+  if [ "${reply:-}" = "y" ] || [ "${reply:-}" = "Y" ]; then
+    curl -fsSL https://tailscale.com/install.sh | sh
+    info "Join your tailnet with: sudo tailscale up"
+  else
+    info "Skipping Tailscale. Install later with: curl -fsSL https://tailscale.com/install.sh | sh"
+  fi
+fi
 
 info "Done. Open a new terminal, then run: nvim"
 info "Rebuild later with: nix run home-manager/release-26.05 -- switch --flake ~/dotfiles#$(whoami)@ubuntu-server -b backup"

@@ -78,5 +78,18 @@ if ! command -v docker >/dev/null 2>&1; then
   fi
 fi
 
+# 7. Optionally install Tailscale. home-manager cannot run the tailscaled daemon,
+#    so it comes from Tailscale's official apt repo. Skipped if already present.
+if ! command -v tailscale >/dev/null 2>&1; then
+  printf '\033[1;34m==>\033[0m Install Tailscale via its official apt repo? [y/N] '
+  read -r reply
+  if [ "${reply:-}" = "y" ] || [ "${reply:-}" = "Y" ]; then
+    curl -fsSL https://tailscale.com/install.sh | sh
+    info "Join your tailnet with: sudo tailscale up"
+  else
+    info "Skipping Tailscale. Install later with: curl -fsSL https://tailscale.com/install.sh | sh"
+  fi
+fi
+
 info "Done. Open a new terminal to start using your environment."
 info "Rebuild later with:  rebuild   (alias for home-manager switch)"

@@ -3,7 +3,7 @@
 # Run from Git Bash. Idempotent: safe to re-run.
 #
 # Does:
-#   1. winget: WezTerm, PowerShell 7 (and posh-git module)
+#   1. winget: WezTerm, PowerShell 7 (and posh-git module), Tailscale
 #   2. ~/.wezterm.lua            -> config/wezterm/wezterm.lua
 #   3. ~/.wezterm.local.lua      -> per-machine WSL distro + pwsh cwd (only created if missing)
 #   4. pwsh $PROFILE             -> config/powershell/Microsoft.PowerShell_profile.ps1
@@ -64,8 +64,9 @@ if command -v winget.exe >/dev/null; then
     # WezTerm bundles JetBrains Mono and Symbols Nerd Font Mono, so no fonts needed.
     winget_install wez.wezterm
     winget_install Microsoft.PowerShell
+    winget_install Tailscale.Tailscale
 else
-    warn "winget not found; install WezTerm and PowerShell 7 manually."
+    warn "winget not found; install WezTerm, PowerShell 7 and Tailscale manually."
 fi
 
 if command -v pwsh.exe >/dev/null || [[ -x "/c/Program Files/PowerShell/7/pwsh.exe" ]]; then
@@ -147,4 +148,4 @@ if [[ -n $PWSH ]]; then
     echo "ok      $CLAUDE_DIR/settings.json (statusLine, model, ANTHROPIC_MODEL, defaultMode and diff panel mod off set)"
 fi
 
-info "Done. Restart WezTerm and Claude Code."
+info "Done. Restart WezTerm and Claude Code. Sign in to Tailscale from the system tray app."

@@ -12,6 +12,7 @@ that section:**
 | WezTerm | Windows app, asks WSL or pwsh at launch | Windows app, opens pwsh | native (Nix) | - |
 | Claude / opencode config | Nix (WSL) + script (Windows) | script | Nix | - |
 | VSCode | Remote-WSL | - | - | - |
+| Tailscale | Windows host (winget); WSL uses it via Windows | winget | apt (optional, bootstrap prompt) | apt (optional, bootstrap prompt) |
 
 Nix-managed tooling (WSL, Ubuntu, Ubuntu Server):
 
@@ -116,6 +117,11 @@ It installs WezTerm and PowerShell 7 and links their config plus Claude Code's
 (details in [Windows installer](#windows-installer)). Restart WezTerm and Claude
 Code afterwards. WezTerm now asks at launch whether to open WSL or PowerShell
 (see [WezTerm on Windows](#wezterm-on-windows)).
+
+The installer also installs Tailscale on Windows; sign in from the tray app.
+NixOS-WSL does not run its own Tailscale node: it reaches tailnet peers through
+the Windows host. This works most reliably with WSL mirrored networking (see
+[the `.wslconfig` fix](#wsl-corporate-vpn-breaks-localhost3000-between-windows-and-wsl)).
 
 ### 6. VSCode (Remote-WSL)
 
@@ -222,6 +228,7 @@ The script is idempotent and safe to re-run. It:
 2. Runs `home-manager switch --flake ~/dotfiles#joe@ubuntu`.
 3. Optionally sets zsh as your login shell.
 4. Optionally installs the Docker engine via apt (see [Docker](#docker)).
+5. Optionally installs Tailscale via its apt repo (see [Tailscale](#tailscale)).
 
 Open a new terminal afterwards. Your zsh, Neovim, WezTerm, and CLI tooling are
 live.
@@ -273,6 +280,17 @@ sudo usermod -aG docker "$USER"
 # Log out and back in (or run `newgrp docker`) to pick up the group.
 ```
 
+### Tailscale
+
+Home Manager cannot run the `tailscaled` daemon, so Tailscale comes from its
+official apt repo. The bootstrap scripts (Ubuntu and Ubuntu Server) offer to do
+this; to set it up manually, then join your tailnet:
+
+```bash
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up
+```
+
 ---
 
 ## Ubuntu Server setup
@@ -306,6 +324,8 @@ The script is idempotent and safe to re-run. It:
 1. Installs `git` and `curl` via apt if missing.
 2. Installs Nix via the Determinate Systems installer (flakes on by default).
 3. Runs `home-manager switch --flake ~/dotfiles#joe@ubuntu-server`.
+4. Optionally installs Tailscale via its apt repo (see [Tailscale](#tailscale)),
+   then join your tailnet with `sudo tailscale up`.
 
 Open a new SSH session afterwards, then run `nvim`. On first launch lazy.nvim
 clones the pinned plugins and nvim-treesitter builds the parsers.
@@ -358,8 +378,8 @@ Roll back with `home-manager generations`, or by running an older generation's
 Bash. It is idempotent (re-run any time; replaced files are moved to
 `*.bak.<time>`):
 
-1. Installs WezTerm and PowerShell 7 with winget, plus the `posh-git` module.
-   (WezTerm bundles JetBrains Mono and the Nerd Font symbols.)
+1. Installs WezTerm, PowerShell 7 and Tailscale with winget, plus the `posh-git`
+   module. (WezTerm bundles JetBrains Mono and the Nerd Font symbols.)
 2. Links `~/.wezterm.lua` to `config/wezterm/wezterm.lua`.
 3. Asks for the pwsh start directory and writes `~/.wezterm.local.lua` (see
    [WezTerm on Windows](#wezterm-on-windows)).
